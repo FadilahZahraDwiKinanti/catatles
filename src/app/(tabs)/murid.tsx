@@ -4,25 +4,27 @@ import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { warna } from '@/constants/warna';
+import { bacaMurid, simpanMurid, type Murid } from '@/lib/db';
 import { supabase } from '@/lib/supabase';
-
-type Murid = { id: string; nama: string; kelas: string; mapel: string };
 
 export default function DaftarMurid() {
   const [murid, setMurid] = useState<Murid[]>([]);
   const [cari, setCari] = useState('');
-  const [pesan, setPesan] = useState('');
+  const [offline, setOffline] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
+      setMurid(bacaMurid()); // tampil dulu dari penyimpanan HP
       supabase
         .from('students')
-        .select('id, nama, kelas, mapel')
+        .select('id, nama, kelas, mapel, target')
         .order('nama')
         .then(({ data, error }) => {
-          if (error) setPesan('Gagal memuat data murid.');
-          else {
-            setPesan('');
+          if (error) {
+            setOffline(true);
+          } else {
+            setOffline(false);
+            simpanMurid(data ?? []);
             setMurid(data ?? []);
           }
         });
@@ -41,7 +43,9 @@ export default function DaftarMurid() {
         onChangeText={setCari}
       />
       <Text style={s.jumlah}>{murid.length} murid terdaftar</Text>
-      {pesan ? <Text style={s.error}>{pesan}</Text> : null}
+      {offline ? (
+        <Text style={s.offline}>Mode offline: menampilkan data tersimpan di HP.</Text>
+      ) : null}
 
       <FlatList
         data={tampil}
@@ -79,7 +83,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 16, marginBottom: 12,
   },
   jumlah: { color: warna.teksRedup, marginBottom: 12 },
-  error: { color: warna.error, marginBottom: 8 },
+  offline: { color: warna.teksRedup, fontStyle: 'italic', marginBottom: 8 },
   kosong: { textAlign: 'center', color: warna.teksRedup, marginTop: 32 },
   kartu: {
     flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12,

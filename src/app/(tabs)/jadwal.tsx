@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { warna } from '@/constants/warna';
+import { bacaJadwal, simpanJadwal, type JadwalRow } from '@/lib/db';
 import { supabase } from '@/lib/supabase';
 
 const NAMA_HARI = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
@@ -43,15 +44,19 @@ export default function Jadwal() {
     useCallback(() => {
       const tgl = tanggalMingguIni();
 
+      setData(bacaJadwal()); // tampil dulu dari penyimpanan HP
       supabase
         .from('schedules')
-        .select('id, hari, jam_mulai, students(nama, mapel)')
+        .select('id, hari, jam_mulai, student_id, students(nama, mapel)')
         .order('jam_mulai')
         .then(({ data, error }) => {
-          if (error) setPesan('Gagal memuat jadwal.');
-          else {
+          if (error) {
+            setPesan('Mode offline: menampilkan jadwal tersimpan di HP.');
+          } else {
             setPesan('');
-            setData((data ?? []) as unknown as Sesi[]);
+            const rows = (data ?? []) as unknown as JadwalRow[];
+            simpanJadwal(rows);
+            setData(rows);
           }
         });
 
@@ -73,7 +78,7 @@ export default function Jadwal() {
   return (
     <SafeAreaView style={s.wrap}>
       <Text style={s.judul}>Jadwal</Text>
-      {pesan ? <Text style={s.error}>{pesan}</Text> : null}
+      {pesan ? <Text style={s.info2}>{pesan}</Text> : null}
 
       <ScrollView contentContainerStyle={{ paddingBottom: 16 }}>
         <Text style={s.label}>HARI INI</Text>
@@ -126,7 +131,7 @@ export default function Jadwal() {
 const s = StyleSheet.create({
   wrap: { flex: 1, backgroundColor: warna.latar, paddingHorizontal: 16 },
   judul: { fontSize: 20, fontWeight: '600', color: warna.teks, marginVertical: 12 },
-  error: { color: warna.error, marginBottom: 8 },
+  info2: { color: warna.teksRedup, fontStyle: 'italic', marginBottom: 8 },
   label: { fontSize: 12, fontWeight: '600', color: warna.teksRedup, marginBottom: 8 },
   kosong: { color: warna.teksRedup },
   banner: {
