@@ -1,10 +1,11 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, G, Polyline, Text as SvgText } from 'react-native-svg';
 
 import { warna } from '@/constants/warna';
+import { susunRingkasan } from '@/lib/bagikan';
 import { bacaMurid, gabungSesi, simpanSesi, type SesiRow } from '@/lib/db';
 import { supabase } from '@/lib/supabase';
 
@@ -85,6 +86,20 @@ export default function ProfilMurid() {
     }, [id])
   );
 
+  async function bagikan() {
+    if (!murid) return;
+    if (sesi.length === 0) {
+      Alert.alert('Belum ada data', 'Catat minimal satu pertemuan dulu sebelum membagikan ringkasan.');
+      return;
+    }
+    const teks = susunRingkasan(murid.nama, murid.mapel, murid.kelas, sesi);
+    try {
+      await Linking.openURL(`https://wa.me/?text=${encodeURIComponent(teks)}`);
+    } catch {
+      Alert.alert('Tidak bisa membuka WhatsApp', 'Pastikan WhatsApp terpasang di HP ini.');
+    }
+  }
+
   // maksimal 8 pertemuan terakhir, urut dari lama ke baru
   const dataGrafik = sesi.slice(0, 8).reverse().map((x) => x.skor);
 
@@ -128,6 +143,10 @@ export default function ProfilMurid() {
             ))
           )}
         </View>
+
+        <Pressable style={s.tombolTepi} onPress={bagikan}>
+          <Text style={s.teksTepi}>Bagikan ke orang tua (WhatsApp)</Text>
+        </Pressable>
       </ScrollView>
 
       <Pressable style={s.tombol}
@@ -158,6 +177,11 @@ const s = StyleSheet.create({
   materi: { fontSize: 14, color: warna.teks },
   pending: { fontSize: 11, color: warna.teksRedup, fontStyle: 'italic' },
   skor: { fontSize: 16, fontWeight: '700', color: warna.utama },
+  tombolTepi: {
+    height: 48, borderRadius: 24, borderWidth: 1.5, borderColor: warna.utama,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  teksTepi: { color: warna.utama, fontWeight: '600' },
   tombol: {
     height: 52, backgroundColor: warna.utama, borderRadius: 26,
     alignItems: 'center', justifyContent: 'center', marginBottom: 8,
