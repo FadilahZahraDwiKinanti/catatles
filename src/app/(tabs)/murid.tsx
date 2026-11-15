@@ -1,10 +1,11 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { warna } from '@/constants/warna';
-import { bacaMurid, simpanMurid, type Murid } from '@/lib/db';
+import { bacaAntrean, bacaMurid, hapusSemuaLokal, simpanMurid, type Murid } from '@/lib/db';
+import { sinkronkan } from '@/lib/sinkron';
 import { supabase } from '@/lib/supabase';
 
 export default function DaftarMurid() {
@@ -31,11 +32,42 @@ export default function DaftarMurid() {
     }, [])
   );
 
+  async function keluarSekarang() {
+    try {
+      await supabase.auth.signOut({ scope: 'local' });
+    } catch {}
+    hapusSemuaLokal(); // data lokal dihapus saat logout
+    router.replace('/login');
+  }
+
+  async function keluar() {
+    await sinkronkan(); // coba kirim dulu catatan yang tertunda
+    const sisa = bacaAntrean().length;
+    if (sisa > 0) {
+      Alert.alert(
+        'Catatan belum tersinkron',
+        `Ada ${sisa} catatan yang belum terkirim. Kalau keluar sekarang, catatan itu akan hilang.`,
+        [
+          { text: 'Batal', style: 'cancel' },
+          { text: 'Tetap keluar', style: 'destructive', onPress: keluarSekarang },
+        ]
+      );
+    } else {
+      keluarSekarang();
+    }
+  }
+
   const tampil = murid.filter((m) => m.nama.toLowerCase().includes(cari.toLowerCase()));
 
   return (
     <SafeAreaView style={s.wrap}>
-      <Text style={s.judul}>Murid</Text>
+      <View style={s.atas}>
+        <Text style={s.judul}>Murid</Text>
+        <Pressable onPress={keluar} hitSlop={12}>
+          <Text style={s.keluar}>Keluar</Text>
+        </Pressable>
+      </View>
+
       <TextInput
         style={s.cari}
         placeholder="Cari murid..."
@@ -77,7 +109,12 @@ export default function DaftarMurid() {
 
 const s = StyleSheet.create({
   wrap: { flex: 1, backgroundColor: warna.latar, paddingHorizontal: 16 },
-  judul: { fontSize: 20, fontWeight: '600', color: warna.teks, marginVertical: 12 },
+  atas: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    marginVertical: 12,
+  },
+  judul: { fontSize: 20, fontWeight: '600', color: warna.teks },
+  keluar: { fontSize: 14, fontWeight: '600', color: warna.utama },
   cari: {
     height: 48, backgroundColor: warna.lembut, borderRadius: 24,
     paddingHorizontal: 16, marginBottom: 12,
