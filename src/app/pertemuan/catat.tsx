@@ -1,9 +1,11 @@
+import { randomUUID } from 'expo-crypto';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { warna } from '@/constants/warna';
+import { bacaMurid, muridDariJadwal, simpanKeAntrean } from '@/lib/db';
 import { supabase } from '@/lib/supabase';
 
 function hariIni() {
@@ -24,11 +26,15 @@ export default function CatatPertemuan() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    // tampil dulu dari penyimpanan HP, lalu perbarui dari server bila bisa
+    setDaftar(bacaMurid().map((m) => ({ id: m.id, nama: m.nama })));
     supabase.from('students').select('id, nama').order('nama')
-      .then(({ data }) => setDaftar(data ?? []));
+      .then(({ data, error }) => { if (!error && data) setDaftar(data); });
 
     if (muridParam) setMuridId(muridParam);
     if (sesi) {
+      const lokal = muridDariJadwal(sesi);
+      if (lokal) setMuridId(lokal);
       supabase.from('schedules').select('student_id').eq('id', sesi).single()
         .then(({ data }) => { if (data) setMuridId(data.student_id); });
     }
@@ -45,16 +51,22 @@ export default function CatatPertemuan() {
     }
 
     setLoading(true);
-    const { error } = await supabase.from('sessions').insert({
+    const baris = {
+      id: randomUUID(),
       student_id: muridId,
       tanggal,
       materi: materi.trim(),
       skor: nilai,
       catatan: catatan.trim() || null,
-    });
+    };
+    const { error } = await supabase.from('sessions').insert(baris);
     setLoading(false);
-    if (error) return setPesan('Gagal menyimpan catatan. Coba lagi.');
 
+    if (error) {
+      // error dari server (punya kode) berarti data ditolak, bukan masalah koneksi
+      if (error.code) return setPesan('Gagal menyimpan catatan. Periksa isian.');
+      simpanKeAntrean(baris); // tidak ada koneksi: simpan di HP, dikirim nanti
+    }
     router.replace({ pathname: '/murid/[id]', params: { id: muridId } });
   }
 

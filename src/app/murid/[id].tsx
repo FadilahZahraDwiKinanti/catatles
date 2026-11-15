@@ -5,16 +5,20 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, G, Polyline, Text as SvgText } from 'react-native-svg';
 
 import { warna } from '@/constants/warna';
+import { bacaMurid, gabungSesi, simpanSesi, type SesiRow } from '@/lib/db';
 import { supabase } from '@/lib/supabase';
 
 type Murid = { id: string; nama: string; kelas: string; mapel: string; target: string | null };
-type Sesi = { id: string; tanggal: string; materi: string; skor: number; catatan: string | null };
 
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 function format(t: string) {
   const [, b, h] = t.split('-');
   return `${Number(h)} ${BULAN[Number(b) - 1]}`;
 }
+
+// buang versi "belum tersinkron" bila versi server dengan ID sama sudah ada
+const unik = (rows: SesiRow[]) =>
+  rows.filter((r) => !r.pending || !rows.some((x) => x.id === r.id && !x.pending));
 
 function Grafik({ data, lebar }: { data: number[]; lebar: number }) {
   const tinggi = 150;
@@ -50,19 +54,34 @@ export default function ProfilMurid() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { width } = useWindowDimensions();
   const [murid, setMurid] = useState<Murid | null>(null);
-  const [sesi, setSesi] = useState<Sesi[]>([]);
+  const [sesi, setSesi] = useState<SesiRow[]>([]);
   const [pesan, setPesan] = useState('');
 
   useFocusEffect(
     useCallback(() => {
+      // tampil dulu dari penyimpanan HP
+      const lokal = bacaMurid().find((m) => m.id === id);
+      if (lokal) setMurid({ ...lokal, target: lokal.target ?? null });
+      setSesi(unik(gabungSesi(id)));
+
       supabase.from('students').select('id, nama, kelas, mapel, target').eq('id', id).single()
         .then(({ data, error }) => {
-          if (error) setPesan('Gagal memuat murid.');
-          else setMurid(data);
+          if (!error && data) {
+            setMurid(data);
+            setPesan('');
+          } else if (!lokal) {
+            setPesan('Gagal memuat murid.');
+          }
         });
+
       supabase.from('sessions').select('id, tanggal, materi, skor, catatan')
         .eq('student_id', id).order('tanggal', { ascending: false })
-        .then(({ data }) => setSesi(data ?? []));
+        .then(({ data, error }) => {
+          if (!error && data) {
+            simpanSesi(id, data);
+            setSesi(unik(gabungSesi(id)));
+          }
+        });
     }, [id])
   );
 
@@ -102,6 +121,7 @@ export default function ProfilMurid() {
                 <View style={{ flex: 1 }}>
                   <Text style={s.tgl}>{format(x.tanggal)}</Text>
                   <Text style={s.materi}>{x.materi}</Text>
+                  {x.pending ? <Text style={s.pending}>belum tersinkron</Text> : null}
                 </View>
                 <Text style={s.skor}>{x.skor}</Text>
               </View>
@@ -136,6 +156,7 @@ const s = StyleSheet.create({
   garisAtas: { borderTopWidth: 1, borderTopColor: warna.garis },
   tgl: { fontSize: 12, color: warna.teksRedup },
   materi: { fontSize: 14, color: warna.teks },
+  pending: { fontSize: 11, color: warna.teksRedup, fontStyle: 'italic' },
   skor: { fontSize: 16, fontWeight: '700', color: warna.utama },
   tombol: {
     height: 52, backgroundColor: warna.utama, borderRadius: 26,
