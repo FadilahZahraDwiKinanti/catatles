@@ -1,3 +1,4 @@
+import { hapusPengingat } from '@/lib/pengingat';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -37,6 +38,7 @@ export default function DaftarMurid() {
       await supabase.auth.signOut({ scope: 'local' });
     } catch {}
     hapusSemuaLokal(); // data lokal dihapus saat logout
+    hapusPengingat(); // pengingat dihapus saat logout
     router.replace('/login');
   }
 

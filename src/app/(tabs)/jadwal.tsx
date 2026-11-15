@@ -1,3 +1,4 @@
+import { aturPengingat } from '@/lib/pengingat';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -56,6 +57,7 @@ export default function Jadwal() {
             setPesan('');
             const rows = (data ?? []) as unknown as JadwalRow[];
             simpanJadwal(rows);
+            aturPengingat(rows); // perbarui pengingat di HP
             setData(rows);
           }
         });
