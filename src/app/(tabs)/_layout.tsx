@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 
 import { warna } from '@/constants/warna';
@@ -12,8 +13,24 @@ export default function TabsLayout() {
         tabBarStyle: { backgroundColor: warna.permukaan, borderTopColor: warna.garis },
       }}
     >
-      <Tabs.Screen name="murid" options={{ title: 'Murid' }} />
-      <Tabs.Screen name="jadwal" options={{ title: 'Jadwal' }} />
+      <Tabs.Screen
+        name="murid"
+        options={{
+          title: 'Murid',
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons name={focused ? 'people' : 'people-outline'} size={size} color={color as string} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="jadwal"
+        options={{
+          title: 'Jadwal',
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons name={focused ? 'calendar' : 'calendar-outline'} size={size} color={color as string} />
+          ),
+        }}
+      />
     </Tabs>
   );
 }

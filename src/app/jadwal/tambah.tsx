@@ -3,7 +3,10 @@ import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import Dropdown from '@/components/Dropdown';
+import TombolKembali from '@/components/tombolKembali';
 import { warna } from '@/constants/warna';
+import { bacaMurid } from '@/lib/db';
 import { supabase } from '@/lib/supabase';
 
 const NAMA_HARI = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
@@ -21,8 +24,9 @@ export default function TambahJadwal() {
   const [pesan, setPesan] = useState('');
 
   useEffect(() => {
+    setMurid(bacaMurid().map((m) => ({ id: m.id, nama: m.nama })));
     supabase.from('students').select('id, nama').order('nama')
-      .then(({ data }) => setMurid(data ?? []));
+      .then(({ data, error }) => { if (!error && data) setMurid(data); });
   }, []);
 
   async function simpanKeDb() {
@@ -70,22 +74,18 @@ export default function TambahJadwal() {
   return (
     <SafeAreaView style={s.wrap}>
       <View style={s.bar}>
-        <Pressable onPress={() => router.back()} hitSlop={12}>
-          <Text style={s.kembali}>←</Text>
-        </Pressable>
+        <TombolKembali />
         <Text style={s.judul}>Tambah Jadwal</Text>
       </View>
 
       <ScrollView contentContainerStyle={{ gap: 16, paddingBottom: 16 }}>
         <Text style={s.label}>MURID</Text>
-        <View style={s.baris}>
-          {murid.map((m) => (
-            <Pressable key={m.id} onPress={() => setMuridId(m.id)}
-              style={[s.pil, muridId === m.id && s.pilAktif]}>
-              <Text style={[s.pilTeks, muridId === m.id && s.pilTeksAktif]}>{m.nama}</Text>
-            </Pressable>
-          ))}
-        </View>
+        <Dropdown
+          nilai={muridId}
+          pilihan={murid.map((m) => ({ id: m.id, label: m.nama }))}
+          onPilih={setMuridId}
+          placeholder="Pilih murid"
+        />
 
         <Text style={s.label}>HARI</Text>
         <View style={s.baris}>
@@ -97,9 +97,12 @@ export default function TambahJadwal() {
           ))}
         </View>
 
-        <TextInput style={s.input} placeholder="Jam mulai (HH:MM), contoh 15:30"
+        <Text style={s.label}>JAM MULAI</Text>
+        <TextInput style={s.input} placeholder="Contoh: 15:30 (format 24 jam)"
           value={jam} onChangeText={setJam} keyboardType="numbers-and-punctuation" />
-        <TextInput style={s.input} placeholder="Durasi (menit)"
+
+        <Text style={s.label}>DURASI (MENIT)</Text>
+        <TextInput style={s.input} placeholder="Contoh: 60"
           value={durasi} onChangeText={setDurasi} keyboardType="number-pad" />
 
         {pesan ? <Text style={s.error}>{pesan}</Text> : null}
@@ -115,7 +118,6 @@ export default function TambahJadwal() {
 const s = StyleSheet.create({
   wrap: { flex: 1, backgroundColor: warna.latar, paddingHorizontal: 16 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 12 },
-  kembali: { fontSize: 24, color: warna.teks },
   judul: { fontSize: 20, fontWeight: '600', color: warna.teks },
   label: { fontSize: 12, fontWeight: '600', color: warna.teksRedup },
   baris: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

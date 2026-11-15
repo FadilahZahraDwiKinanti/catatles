@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import Dropdown from '@/components/Dropdown';
+import TombolKembali from '@/components/tombolKembali';
 import { warna } from '@/constants/warna';
 import { bacaMurid, muridDariJadwal, simpanKeAntrean } from '@/lib/db';
 import { supabase } from '@/lib/supabase';
@@ -16,6 +18,7 @@ function hariIni() {
 
 export default function CatatPertemuan() {
   const { sesi, murid: muridParam } = useLocalSearchParams<{ sesi?: string; murid?: string }>();
+  const terkunci = !!(sesi || muridParam); // murid sudah dibawa dari halaman sebelumnya
   const [daftar, setDaftar] = useState<{ id: string; nama: string }[]>([]);
   const [muridId, setMuridId] = useState('');
   const [tanggal, setTanggal] = useState(hariIni());
@@ -25,8 +28,9 @@ export default function CatatPertemuan() {
   const [pesan, setPesan] = useState('');
   const [loading, setLoading] = useState(false);
 
+  const namaMurid = daftar.find((m) => m.id === muridId)?.nama;
+
   useEffect(() => {
-    // tampil dulu dari penyimpanan HP, lalu perbarui dari server bila bisa
     setDaftar(bacaMurid().map((m) => ({ id: m.id, nama: m.nama })));
     supabase.from('students').select('id, nama').order('nama')
       .then(({ data, error }) => { if (!error && data) setDaftar(data); });
@@ -63,7 +67,6 @@ export default function CatatPertemuan() {
     setLoading(false);
 
     if (error) {
-      // error dari server (punya kode) berarti data ditolak, bukan masalah koneksi
       if (error.code) return setPesan('Gagal menyimpan catatan. Periksa isian.');
       simpanKeAntrean(baris); // tidak ada koneksi: simpan di HP, dikirim nanti
     }
@@ -73,22 +76,24 @@ export default function CatatPertemuan() {
   return (
     <SafeAreaView style={s.wrap}>
       <View style={s.bar}>
-        <Pressable onPress={() => router.back()} hitSlop={12}>
-          <Text style={s.kembali}>←</Text>
-        </Pressable>
+        <TombolKembali />
         <Text style={s.judul}>Catat Pertemuan</Text>
       </View>
 
       <ScrollView contentContainerStyle={{ gap: 16, paddingBottom: 16 }}>
         <Text style={s.label}>MURID</Text>
-        <View style={s.baris}>
-          {daftar.map((m) => (
-            <Pressable key={m.id} onPress={() => setMuridId(m.id)}
-              style={[s.pil, muridId === m.id && s.pilAktif]}>
-              <Text style={[s.pilTeks, muridId === m.id && s.pilTeksAktif]}>{m.nama}</Text>
-            </Pressable>
-          ))}
-        </View>
+        {terkunci ? (
+          <View style={s.terkunci}>
+            <Text style={s.teksTerkunci}>{namaMurid ?? 'Memuat...'}</Text>
+          </View>
+        ) : (
+          <Dropdown
+            nilai={muridId}
+            pilihan={daftar.map((m) => ({ id: m.id, label: m.nama }))}
+            onPilih={setMuridId}
+            placeholder="Pilih murid"
+          />
+        )}
 
         <Text style={s.label}>TANGGAL</Text>
         <TextInput style={s.input} value={tanggal} onChangeText={setTanggal}
@@ -104,8 +109,7 @@ export default function CatatPertemuan() {
 
         <Text style={s.label}>CATATAN PERKEMBANGAN</Text>
         <TextInput style={[s.input, { height: 96, textAlignVertical: 'top', paddingTop: 12 }]}
-          value={catatan} onChangeText={setCatatan} multiline
-          placeholder="Opsional" />
+          value={catatan} onChangeText={setCatatan} multiline placeholder="Opsional" />
 
         {pesan ? <Text style={s.error}>{pesan}</Text> : null}
       </ScrollView>
@@ -120,17 +124,13 @@ export default function CatatPertemuan() {
 const s = StyleSheet.create({
   wrap: { flex: 1, backgroundColor: warna.latar, paddingHorizontal: 16 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 12 },
-  kembali: { fontSize: 24, color: warna.teks },
   judul: { fontSize: 20, fontWeight: '600', color: warna.teks },
   label: { fontSize: 12, fontWeight: '600', color: warna.teksRedup },
-  baris: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  pil: {
-    paddingHorizontal: 16, paddingVertical: 12, borderRadius: 20,
-    backgroundColor: warna.permukaan, borderWidth: 1, borderColor: warna.garis,
+  terkunci: {
+    height: 56, backgroundColor: warna.lembut, borderRadius: 12,
+    paddingHorizontal: 16, justifyContent: 'center',
   },
-  pilAktif: { backgroundColor: warna.utama, borderColor: warna.utama },
-  pilTeks: { color: warna.teks },
-  pilTeksAktif: { color: '#fff', fontWeight: '600' },
+  teksTerkunci: { fontSize: 16, fontWeight: '600', color: warna.utama },
   input: {
     height: 56, backgroundColor: warna.permukaan, borderWidth: 1,
     borderColor: warna.garis, borderRadius: 12, paddingHorizontal: 16, fontSize: 14,

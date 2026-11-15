@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import TombolKembali from '@/components/tombolKembali';
 import { warna } from '@/constants/warna';
 import { supabase } from '@/lib/supabase';
 
@@ -46,9 +47,7 @@ export default function TambahMurid() {
   return (
     <SafeAreaView style={s.wrap}>
       <View style={s.bar}>
-        <Pressable onPress={() => router.back()} hitSlop={12}>
-          <Text style={s.kembali}>←</Text>
-        </Pressable>
+        <TombolKembali />
         <Text style={s.judul}>Tambah Murid</Text>
       </View>
 
@@ -87,7 +86,6 @@ export default function TambahMurid() {
 const s = StyleSheet.create({
   wrap: { flex: 1, backgroundColor: warna.latar, paddingHorizontal: 16 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 12 },
-  kembali: { fontSize: 24, color: warna.teks },
   judul: { fontSize: 20, fontWeight: '600', color: warna.teks },
   input: {
     height: 56, backgroundColor: warna.permukaan, borderWidth: 1,
