@@ -20,6 +20,8 @@ export async function sinkronkan(): Promise<number> {
         materi: a.materi,
         skor: a.skor,
         catatan: a.catatan,
+        // kolom hadir hanya dikirim bila tidak hadir (aman sebelum migrasi absensi dijalankan)
+        ...(a.hadir ? {} : { hadir: false }),
       });
       if (!error || error.code === '23505') {
         // berhasil, atau ID sudah ada di server (pernah terkirim)

@@ -1,81 +1,180 @@
-import { aturPengingat } from '@/lib/pengingat';
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-
-import { warna } from '@/constants/warna';
-import { bacaJadwal, simpanJadwal, type JadwalRow } from '@/lib/db';
-import { supabase } from '@/lib/supabase';
-
-const NAMA_HARI = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+import GeserHapus from "@/components/GeserHapus";
+import { warna } from "@/constants/warna";
+import {
+  bacaJadwal,
+  hapusJadwalLokal,
+  simpanJadwal,
+  tambahPengecualianLokal,
+  type JadwalRow,
+} from "@/lib/db";
+import { aturPengingat } from "@/lib/pengingat";
+import { supabase } from "@/lib/supabase";
+import { berlakuPada, fmt, tanggalDalamBulan } from "@/lib/tanggal";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useMemo, useState } from "react";
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { Calendar } from "react-native-calendars";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 type Sesi = {
   id: string;
   hari: number;
   jam_mulai: string;
+  berulang?: boolean | null;
+  tanggal_mulai?: string | null;
+  tanggal_selesai?: string | null;
+  pengecualian?: string[] | null;
   students: { nama: string; mapel: string } | null;
 };
 
-const p = (n: number) => String(n).padStart(2, '0');
-const fmt = (d: Date) => `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-
-// tanggal Senin sampai Minggu pada minggu berjalan
-function tanggalMingguIni() {
-  const sekarang = new Date();
-  const senin = new Date(sekarang);
-  senin.setDate(sekarang.getDate() - ((sekarang.getDay() + 6) % 7));
-  return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(senin);
-    d.setDate(senin.getDate() + i);
-    return fmt(d);
-  });
+// warna tetap per mapel (dihitung dari nama, jadi selalu sama)
+const PALET = [
+  "#2563EB",
+  "#16A34A",
+  "#D97706",
+  "#9333EA",
+  "#0891B2",
+  "#DB2777",
+  "#65A30D",
+  "#EA580C",
+];
+function warnaMapel(mapel: string) {
+  let h = 0;
+  for (const c of mapel) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return PALET[h % PALET.length];
 }
 
 export default function Jadwal() {
   const [data, setData] = useState<Sesi[]>([]);
   const [libur, setLibur] = useState<Record<string, string>>({});
-  const [pesan, setPesan] = useState('');
+  const [pesan, setPesan] = useState("");
 
-  const minggu = tanggalMingguIni();
-  const hariIni = ((new Date().getDay() + 6) % 7) + 1; // 1 = Senin ... 7 = Minggu
-  const liburHariIni = libur[minggu[hariIni - 1]];
+  const hariIniStr = fmt(new Date());
+  const [dipilih, setDipilih] = useState(hariIniStr);
+  const [bulan, setBulan] = useState({
+    tahun: new Date().getFullYear(),
+    bulan: new Date().getMonth() + 1,
+  });
 
   useFocusEffect(
     useCallback(() => {
-      const tgl = tanggalMingguIni();
-
       setData(bacaJadwal()); // tampil dulu dari penyimpanan HP
       supabase
-        .from('schedules')
-        .select('id, hari, jam_mulai, student_id, students(nama, mapel)')
-        .order('jam_mulai')
+        .from("schedules")
+        .select(
+          "id, hari, jam_mulai, student_id, berulang, tanggal_mulai, tanggal_selesai, students(nama, mapel), schedule_exceptions(tanggal)",
+        )
+        .order("jam_mulai")
         .then(({ data, error }) => {
           if (error) {
-            setPesan('Mode offline: menampilkan jadwal tersimpan di HP.');
+            setPesan("Mode offline: menampilkan jadwal tersimpan di HP.");
           } else {
-            setPesan('');
-            const rows = (data ?? []) as unknown as JadwalRow[];
+            setPesan("");
+            const rows = ((data ?? []) as any[]).map((r) => ({
+              ...r,
+              pengecualian: (r.schedule_exceptions ?? []).map((e: any) => e.tanggal),
+            })) as JadwalRow[];
             simpanJadwal(rows);
             aturPengingat(rows); // perbarui pengingat di HP
             setData(rows);
           }
         });
-
+    }, []),
+  );
+  useFocusEffect(
+    useCallback(() => {
+      const hari = tanggalDalamBulan(bulan.tahun, bulan.bulan);
       supabase
-        .from('holidays')
-        .select('tanggal, nama')
-        .gte('tanggal', tgl[0])
-        .lte('tanggal', tgl[6])
+        .from("holidays")
+        .select("tanggal, nama")
+        .gte("tanggal", hari[0])
+        .lte("tanggal", hari[hari.length - 1])
         .then(({ data }) => {
           const m: Record<string, string> = {};
           (data ?? []).forEach((h) => (m[h.tanggal] = h.nama));
           setLibur(m);
         });
-    }, [])
+    }, [bulan]),
   );
 
-  const sesiHariIni = data.filter((d) => d.hari === hariIni);
+  const tanda = useMemo(() => {
+    const hasil: Record<string, any> = {};
+    for (const tgl of tanggalDalamBulan(bulan.tahun, bulan.bulan)) {
+      let dots: { key: string; color: string }[] = [];
+      if (libur[tgl]) {
+        dots = [{ key: "libur", color: warna.error }];
+      } else {
+        const mapel = [
+          ...new Set(
+            data
+              .filter((d) => berlakuPada(d, tgl) && d.students)
+              .map((d) => d.students!.mapel),
+          ),
+        ];
+        dots = mapel.map((m) => ({ key: m, color: warnaMapel(m) }));
+      }
+      if (dots.length) hasil[tgl] = { dots };
+    }
+    hasil[dipilih] = {
+      ...(hasil[dipilih] ?? {}),
+      selected: true,
+      selectedColor: warna.utama,
+    };
+    return hasil;
+  }, [data, libur, bulan, dipilih]);
+
+  const sesiDipilih = data.filter((d) => berlakuPada(d, dipilih));
+  const liburDipilih = libur[dipilih];
+
+  // hapus satu tanggal saja dari jadwal berulang
+  async function hapusTanggalIni(id: string, tgl: string) {
+    const { error } = await supabase
+      .from("schedule_exceptions")
+      .insert({ schedule_id: id, tanggal: tgl });
+    if (error && error.code !== "23505") {
+      // 23505 = sudah tercatat sebelumnya, anggap berhasil
+      Alert.alert(
+        "Gagal menghapus",
+        "Periksa koneksi internet, lalu coba lagi.",
+      );
+      return;
+    }
+    tambahPengecualianLokal(id, tgl);
+    setData((prev) =>
+      prev.map((d) =>
+        d.id === id
+          ? { ...d, pengecualian: [...(d.pengecualian ?? []), tgl] }
+          : d,
+      ),
+    );
+  }
+
+  async function hapusJadwal(id: string) {
+    // .select() supaya ketahuan kalau tidak ada baris yang terhapus
+    const { data: terhapus, error } = await supabase
+      .from("schedules")
+      .delete()
+      .eq("id", id)
+      .select("id");
+    if (error || !terhapus?.length) {
+      Alert.alert(
+        "Gagal menghapus",
+        "Periksa koneksi internet, lalu coba lagi.",
+      );
+      return;
+    }
+    hapusJadwalLokal(id);
+    const sisa = data.filter((d) => d.id !== id);
+    setData(sisa);
+    aturPengingat(sisa as unknown as JadwalRow[]);
+  }
 
   return (
     <SafeAreaView style={s.wrap}>
@@ -83,47 +182,91 @@ export default function Jadwal() {
       {pesan ? <Text style={s.info2}>{pesan}</Text> : null}
 
       <ScrollView contentContainerStyle={{ paddingBottom: 16 }}>
-        <Text style={s.label}>HARI INI</Text>
-        {liburHariIni ? (
+        <Calendar
+          firstDay={1}
+          markingType="multi-dot"
+          markedDates={tanda}
+          onDayPress={(d) => setDipilih(d.dateString)}
+          onMonthChange={(m) => setBulan({ tahun: m.year, bulan: m.month })}
+          theme={{
+            calendarBackground: warna.permukaan,
+            todayTextColor: warna.utama,
+            arrowColor: warna.utama,
+            selectedDayBackgroundColor: warna.utama,
+          }}
+          style={s.kalender}
+        />
+
+        <Text style={[s.label, { marginTop: 20 }]}>
+          {dipilih === hariIniStr ? "HARI INI" : dipilih}
+        </Text>
+
+        {liburDipilih ? (
           <View style={s.banner}>
-            <Text style={s.bannerTeks}>Hari ini libur: {liburHariIni}</Text>
+            <Text style={s.bannerTeks}>Libur: {liburDipilih}</Text>
           </View>
         ) : null}
-        {sesiHariIni.length === 0 ? (
-          <Text style={s.kosong}>Tidak ada sesi hari ini.</Text>
+
+        {sesiDipilih.length === 0 ? (
+          <Text style={s.kosong}>Tidak ada sesi.</Text>
         ) : (
-          sesiHariIni.map((d) => (
-            <Pressable
+          sesiDipilih.map((d) => (
+            <GeserHapus
               key={d.id}
-              style={s.kartu}
-              onPress={() => router.push({ pathname: '/pertemuan/catat', params: { sesi: d.id } })}
+              jarak={12}
+              judul="Hapus jadwal?"
+              pesan={
+                d.berulang === false
+                  ? `Jadwal ${d.students?.nama} pada ${dipilih} akan dihapus.`
+                  : `Jadwal ${d.students?.nama} pada ${dipilih} akan dihapus. Minggu-minggu lainnya tidak terpengaruh.`
+              }
+              labelHapus={d.berulang === false ? "Hapus" : "Hanya tanggal ini"}
+              onHapus={() =>
+                d.berulang === false
+                  ? hapusJadwal(d.id)
+                  : hapusTanggalIni(d.id, dipilih)
+              }
+              aksiLain={
+                d.berulang === false
+                  ? undefined
+                  : { teks: "Semua tanggal", onPress: () => hapusJadwal(d.id) }
+              }
             >
-              <Text style={s.jam}>{d.jam_mulai.slice(0, 5)}</Text>
-              <View>
-                <Text style={s.nama}>{d.students?.nama}</Text>
-                <Text style={s.info}>{d.students?.mapel}</Text>
-              </View>
-            </Pressable>
+              <Pressable
+                style={s.kartu}
+                onPress={() =>
+                  router.push({
+                    pathname: "/pertemuan/catat",
+                    params: { sesi: d.id, tanggal: dipilih },
+                  })
+                }
+              >
+                <View
+                  style={[
+                    s.strip,
+                    { backgroundColor: warnaMapel(d.students?.mapel ?? "") },
+                  ]}
+                />
+                <Text style={s.jam}>{d.jam_mulai.slice(0, 5)}</Text>
+                <View>
+                  <Text style={s.nama}>{d.students?.nama}</Text>
+                  <Text style={s.info}>{d.students?.mapel}</Text>
+                </View>
+              </Pressable>
+            </GeserHapus>
           ))
         )}
-
-        <Text style={[s.label, { marginTop: 24 }]}>MINGGU INI</Text>
-        <View style={s.chips}>
-          {NAMA_HARI.map((n, i) => {
-            const ada = data.some((d) => d.hari === i + 1);
-            const adaLibur = !!libur[minggu[i]];
-            return (
-              <View key={n} style={[s.chip, i + 1 === hariIni && s.chipHariIni]}>
-                <Text style={[s.chipTeks, adaLibur && s.chipTeksLibur]}>{n}</Text>
-                <Text style={s.titik}>{ada ? '•' : ' '}</Text>
-                <Text style={s.liburKecil}>{adaLibur ? 'libur' : ' '}</Text>
-              </View>
-            );
-          })}
-        </View>
       </ScrollView>
 
-      <Pressable style={s.tombol} onPress={() => router.push('/jadwal/tambah')}>
+      <Pressable
+        style={s.tombol}
+        onPress={() =>
+          router.push({
+            pathname: "/jadwal/tambah",
+            params: { tanggal: dipilih },
+          })
+        }
+      >
         <Text style={s.teksTombol}>+ Tambah jadwal</Text>
       </Pressable>
     </SafeAreaView>
@@ -132,35 +275,59 @@ export default function Jadwal() {
 
 const s = StyleSheet.create({
   wrap: { flex: 1, backgroundColor: warna.latar, paddingHorizontal: 16 },
-  judul: { fontSize: 20, fontWeight: '600', color: warna.teks, marginVertical: 12 },
-  info2: { color: warna.teksRedup, fontStyle: 'italic', marginBottom: 8 },
-  label: { fontSize: 12, fontWeight: '600', color: warna.teksRedup, marginBottom: 8 },
+  judul: {
+    fontSize: 20,
+    fontWeight: "600",
+    color: warna.teks,
+    marginVertical: 12,
+  },
+  info2: { color: warna.teksRedup, fontStyle: "italic", marginBottom: 8 },
+  label: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: warna.teksRedup,
+    marginBottom: 8,
+  },
   kosong: { color: warna.teksRedup },
   banner: {
-    backgroundColor: warna.lembut, borderRadius: 12, padding: 12, marginBottom: 12,
-    borderWidth: 1, borderColor: warna.sekunder,
+    backgroundColor: warna.lembut,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: warna.sekunder,
   },
-  bannerTeks: { color: warna.utama, fontWeight: '600' },
+  bannerTeks: { color: warna.utama, fontWeight: "600" },
   kartu: {
-    flexDirection: 'row', alignItems: 'center', gap: 16, padding: 12, marginBottom: 12,
-    backgroundColor: warna.permukaan, borderRadius: 12, borderWidth: 1, borderColor: warna.garis,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 16,
+    padding: 12,
+    backgroundColor: warna.permukaan,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: warna.garis,
+    overflow: "hidden",
   },
-  jam: { fontSize: 16, fontWeight: '700', color: warna.utama },
-  nama: { fontSize: 16, fontWeight: '600', color: warna.teks },
+  jam: { fontSize: 16, fontWeight: "700", color: warna.utama, marginLeft: 6 },
+  nama: { fontSize: 16, fontWeight: "600", color: warna.teks },
   info: { fontSize: 14, color: warna.teksRedup },
-  chips: { flexDirection: 'row', justifyContent: 'space-between' },
-  chip: {
-    width: 44, height: 76, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: warna.permukaan, borderWidth: 1, borderColor: warna.garis,
+  kalender: {
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: warna.garis,
+    overflow: "hidden",
+    paddingBottom: 8,
   },
-  chipHariIni: { backgroundColor: warna.lembut, borderColor: warna.sekunder },
-  chipTeks: { fontSize: 13, color: warna.teks },
-  chipTeksLibur: { color: warna.error, fontWeight: '700' },
-  titik: { fontSize: 20, color: warna.sekunder, lineHeight: 20 },
-  liburKecil: { fontSize: 10, color: warna.error },
+  strip: { position: "absolute", left: 0, top: 0, bottom: 0, width: 5 },
+
   tombol: {
-    height: 52, backgroundColor: warna.utama, borderRadius: 26,
-    alignItems: 'center', justifyContent: 'center', marginBottom: 8,
+    height: 52,
+    backgroundColor: warna.utama,
+    borderRadius: 26,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 8,
   },
-  teksTombol: { color: '#fff', fontWeight: '600', fontSize: 16 },
+  teksTombol: { color: "#fff", fontWeight: "600", fontSize: 16 },
 });

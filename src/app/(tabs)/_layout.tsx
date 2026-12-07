@@ -31,6 +31,15 @@ export default function TabsLayout() {
           ),
         }}
       />
+      <Tabs.Screen
+        name="pengaturan"
+        options={{
+          title: 'Pengaturan',
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons name={focused ? 'settings' : 'settings-outline'} size={size} color={color as string} />
+          ),
+        }}
+      />
     </Tabs>
   );
 }

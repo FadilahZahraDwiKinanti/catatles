@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 
+import { berandaUntuk, muatAkun } from "@/lib/lembaga";
 import { supabase } from "@/lib/supabase";
 
 export default function Login() {
@@ -25,13 +26,15 @@ export default function Login() {
       email: email.trim(),
       password: sandi,
     });
-    setLoading(false);
     if (error) {
+      setLoading(false);
       console.log('LOGIN ERROR:', error.message);
       setPesan('Email atau kata sandi salah.');
       return;
     }
-    router.replace("/murid");
+    const akun = await muatAkun(); // admin tempat les ke dasbor, tutor ke daftar murid
+    setLoading(false);
+    router.replace(berandaUntuk(akun));
   }
 
   return (

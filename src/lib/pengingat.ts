@@ -2,6 +2,7 @@ import * as Notifications from 'expo-notifications';
 import { Alert, Platform } from 'react-native';
 
 import type { JadwalRow } from '@/lib/db';
+import { fmt } from '@/lib/tanggal';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -68,13 +69,36 @@ export async function aturPengingat(rows: JadwalRow[]): Promise<boolean> {
     }
 
     await Notifications.cancelAllScheduledNotificationsAsync();
+    const hariIniStr = fmt(new Date());
     for (const r of rows) {
-      const { weekday, hour, minute } = waktuPengingat(r.hari, r.jam_mulai.slice(0, 5));
+      const jam = r.jam_mulai.slice(0, 5);
+      const content = {
+        title: 'Pengingat les',
+        body: `${r.students?.nama ?? 'Murid'} (${r.students?.mapel ?? ''}) mulai pukul ${jam}`,
+      };
+
+      if (r.berulang === false && r.tanggal_mulai) {
+        // sekali saja: pengingat satu kali pada tanggalnya
+        const [y, m, d] = r.tanggal_mulai.split('-').map(Number);
+        const [h, mn] = jam.split(':').map(Number);
+        const waktu = new Date(y, m - 1, d, h, mn - MENIT_SEBELUM);
+        if (waktu.getTime() <= Date.now()) continue;
+        await Notifications.scheduleNotificationAsync({
+          content,
+          trigger: {
+            type: Notifications.SchedulableTriggerInputTypes.DATE,
+            date: waktu,
+            ...(channelId ? { channelId } : {}),
+          },
+        });
+        continue;
+      }
+
+      if (r.tanggal_selesai && r.tanggal_selesai < hariIniStr) continue; // sudah berakhir
+
+      const { weekday, hour, minute } = waktuPengingat(r.hari, jam);
       await Notifications.scheduleNotificationAsync({
-        content: {
-          title: 'Pengingat les',
-          body: `${r.students?.nama ?? 'Murid'} (${r.students?.mapel ?? ''}) mulai pukul ${r.jam_mulai.slice(0, 5)}`,
-        },
+        content,
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
           weekday,
